@@ -1,5 +1,5 @@
 const STORAGE_KEY = "sgoDxnCapture";
-const SGO_URL = "http://localhost:5173/sales/html_capture";
+const SGO_URL = "http://localhost:5173/sales/html_capture/new";
 const SGO_MATCHES = [
   "http://localhost:5173/*",
   "http://localhost:5174/*",
@@ -55,7 +55,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     async () => {
     const tabs = await chrome.tabs.query({ url: SGO_MATCHES });
     const target =
-      tabs.find((tab) => tab.url?.includes("/sales/html_capture")) ?? tabs[0];
+      tabs.find((tab) => tab.url?.includes("/sales/html_capture/new")) ??
+      tabs.find((tab) => tab.url?.includes("/sales/html_capture")) ??
+      tabs[0];
 
     if (!target?.id) {
       chrome.tabs.create({ url: SGO_URL });
@@ -68,7 +70,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     await chrome.tabs.update(
       target.id,
-      target.url?.includes("/sales/html_capture")
+      target.url?.includes("/sales/html_capture/new")
         ? { active: true }
         : { active: true, url: SGO_URL },
     );
