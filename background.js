@@ -1,0 +1,81 @@
+const STORAGE_KEY = "sgoDxnCapture";
+const SGO_URL = "http://localhost:5173/sales/html_capture";
+const SGO_MATCHES = [
+  "http://localhost:5173/*",
+  "http://localhost:5174/*",
+  "http://localhost:3000/*",
+  "http://127.0.0.1:5173/*",
+  "http://127.0.0.1:5174/*",
+  "http://127.0.0.1:3000/*",
+];
+
+async function injectCapture(tabId, payload) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [payload],
+    func: (capturePayload) => {
+      window.postMessage(
+        { type: "SGO_DXN_CAPTURE", payload: capturePayload },
+        window.location.origin,
+      );
+    },
+  });
+}
+
+function injectWhenReady(tabId, payload) {
+  const tryInject = () =>
+    injectCapture(tabId, payload).catch(() => {
+      chrome.tabs.sendMessage(
+        tabId,
+        { type: "SGO_DXN_CAPTURE_DELIVER", payload },
+        () => chrome.runtime.lastError,
+      );
+    });
+
+  chrome.tabs.get(tabId, (tab) => {
+    if (tab.status === "complete") {
+      tryInject();
+      return;
+    }
+
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId !== tabId || changeInfo.status !== "complete") return;
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      tryInject();
+    };
+    chrome.tabs.onUpdated.addListener(onUpdated);
+  });
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== "SGO_DXN_CAPTURE_SEND") return false;
+
+  chrome.storage.local.set(
+    { [STORAGE_KEY]: { payload: message.payload, savedAt: Date.now() } },
+    async () => {
+    const tabs = await chrome.tabs.query({ url: SGO_MATCHES });
+    const target =
+      tabs.find((tab) => tab.url?.includes("/sales/html_capture")) ?? tabs[0];
+
+    if (!target?.id) {
+      chrome.tabs.create({ url: SGO_URL });
+      sendResponse({ ok: true, opened: true });
+      return;
+    }
+
+    if (target.windowId) {
+      await chrome.windows.update(target.windowId, { focused: true });
+    }
+    await chrome.tabs.update(
+      target.id,
+      target.url?.includes("/sales/html_capture")
+        ? { active: true }
+        : { active: true, url: SGO_URL },
+    );
+    injectWhenReady(target.id, message.payload);
+    sendResponse({ ok: true, reused: true });
+    },
+  );
+
+  return true;
+});
