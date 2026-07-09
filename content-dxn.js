@@ -3,6 +3,12 @@ let sending = false;
 
 const safeText = (node) => (node?.textContent || "").trim();
 const normalizeCode = (value) => String(value || "").trim().toUpperCase();
+const normalizeText = (value) => String(value || "").replace(/\s+/g, " ").trim();
+const normalizeLabel = (value) =>
+  normalizeText(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 const parseNumber = (value) => {
   const chunks = String(value || "").match(/-?\d+(?:[.,]\d+)?/g) || [];
   return chunks.reduce((total, chunk) => {
@@ -11,6 +17,51 @@ const parseNumber = (value) => {
   }, 0);
 };
 const readText = (selector) => safeText(document.querySelector(selector));
+const isCustomerLabel = (value) =>
+  /^(senores|senor\(a\)|cliente)\s*:?/.test(normalizeLabel(value));
+const cleanCustomerName = (value) =>
+  normalizeText(value)
+    .replace(/^(Señores|Senores|Señor\(a\)|Senor\(a\)|Cliente)\s*:?\s*/i, "")
+    .replace(/\b(Fecha|Domicilio|Direcci[oó]n|Email|R\.?\s*U\.?\s*C|DNI)\s*:.*$/i, "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "")
+    .replace(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g, "")
+    .trim();
+const readValueAfterCustomerLabel = (section) => {
+  const nodes = Array.from(section?.querySelectorAll("label,span,td,div,p") || []);
+  for (let index = 0; index < nodes.length; index += 1) {
+    if (!isCustomerLabel(nodes[index].textContent)) continue;
+    for (let next = index + 1; next < Math.min(nodes.length, index + 5); next += 1) {
+      const candidate = cleanCustomerName(nodes[next].textContent);
+      if (candidate && !isCustomerLabel(candidate)) return candidate;
+    }
+  }
+  return "";
+};
+const readCustomerName = () => {
+  const direct = cleanCustomerName(readText("#section-2 span.fleft"));
+  if (direct) return direct;
+
+  const sections = ["#section-2", "#section-3", "#section-4", "#section-5"]
+    .map((selector) => document.querySelector(selector))
+    .filter(Boolean);
+
+  for (const section of sections) {
+    const name = readValueAfterCustomerLabel(section);
+    if (name) return name;
+  }
+
+  for (const section of sections) {
+    const match = normalizeText(section.textContent).match(
+      /(?:Se(?:ñ|n)ores|Se(?:ñ|n)or\(a\)|Cliente)\s*:?\s*(.+?)(?:\s+(?:Fecha|Domicilio|Direcci[oó]n|Email|R\.?\s*U\.?\s*C|DNI)\s*:|$)/i,
+    );
+    const name = cleanCustomerName(match?.[1] || "");
+    if (name) return name;
+  }
+
+  return "";
+};
+const readEmail = () =>
+  (document.body?.innerText || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
 const readMemberCode = () =>
   readText("#section-6").match(/No\.\s*de\s*Membres[ií]a\s*:?\s*([A-Z0-9-]+)/i)?.[1]?.trim() ||
   readText("#section-6 .fright.left-align")
@@ -24,7 +75,7 @@ const readMemberCode = () =>
 function parseCapture() {
   const section = document.getElementById("section-6");
   const table = section?.querySelector("table") || document.querySelector("table");
-  const ruc = readText("#section-1 .medium-font.center-align");
+  const ruc = `${readText("#section-1 .medium-font.center-align")} ${readText("#section-4")}`.trim();
   const discountText = readText("#discount .sections.summary")
     .replace("DISCOUNT", "")
     .trim();
@@ -45,8 +96,8 @@ function parseCapture() {
   return {
     transactionNumber: readText("#section-6 .center.medium-font"),
     memberCode: readMemberCode(),
-    customerName:
-      readText("#section-2 .fleft") || readText("#section-3 .fleft"),
+    customerName: readCustomerName(),
+    customerEmail: readEmail(),
     ruc,
     date: readText(
       ruc.toUpperCase().includes("FACTURA")
