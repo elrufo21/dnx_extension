@@ -1,4 +1,5 @@
 const BUTTON_ID = "sgo-dxn-capture-button";
+const OBS_BUTTON_ID = "sgo-dxn-obs-capture-button";
 let sending = false;
 
 const safeText = (node) => (node?.textContent || "").trim();
@@ -161,8 +162,79 @@ function injectButton() {
   document.documentElement.appendChild(button);
 }
 
+const toIsoDate = (value) => {
+  const match = normalizeText(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return match ? `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}` : "";
+};
+const parseAmount = (value) => {
+  const raw = normalizeText(value).replace(/[^0-9,.-]/g, "");
+  if (!raw) return 0;
+  const lastComma = raw.lastIndexOf(",");
+  const lastDot = raw.lastIndexOf(".");
+  const decimal = Math.max(lastComma, lastDot);
+  const normalized = decimal < 0
+    ? raw
+    : `${raw.slice(0, decimal).replace(/[,.]/g, "")}.${raw.slice(decimal + 1).replace(/[,.]/g, "")}`;
+  const number = Number(normalized);
+  return Number.isFinite(number) ? number : 0;
+};
+function findObsTable() {
+  return Array.from(document.querySelectorAll("table")).find((table) => {
+    const header = normalizeLabel(table.querySelector("tr")?.textContent);
+    return header.includes("fecha de transaccion") && header.includes("nombre de miembro") && header.includes("no. de transaccion");
+  });
+}
+function parseObsSummary() {
+  const table = findObsTable();
+  const rows = table ? Array.from(table.querySelectorAll("tr")) : [];
+  const saleType = rows.some((row) => row.querySelectorAll(":scope > td").length > 10) ? "IOC" : "OBS";
+  const lines = table
+    ? rows.map((row) => {
+        const cells = Array.from(row.querySelectorAll(":scope > td"));
+        return {
+          date: toIsoDate(cells[0]?.textContent),
+          customerName: normalizeText(cells[1]?.textContent),
+          memberCode: normalizeCode(cells[2]?.textContent),
+          transactionNumber: normalizeText(cells[3]?.textContent),
+          amount: parseAmount(cells[saleType === "IOC" ? 10 : 8]?.textContent),
+        };
+      }).filter((line) => line.date && line.transactionNumber && line.amount > 0)
+    : [];
+  return { kind: "obs_summary", saleType, lines };
+}
+function injectObsSummaryButton() {
+  if (document.getElementById(OBS_BUTTON_ID) || !findObsTable()) return;
+  const button = document.createElement("button");
+  button.id = OBS_BUTTON_ID;
+  button.type = "button";
+  button.textContent = "Enviar resumen a SGO";
+  button.style.cssText = [
+    "position:fixed", "right:16px", "top:16px", "z-index:2147483647",
+    "background:#7c3aed", "color:white", "border:0", "border-radius:6px",
+    "padding:10px 14px", "font:600 13px Arial,sans-serif",
+    "box-shadow:0 6px 18px rgba(15,23,42,.25)", "cursor:pointer",
+  ].join(";");
+  button.addEventListener("click", () => {
+    const payload = parseObsSummary();
+    if (!payload.lines.length) return alert("SGO: no se encontraron transacciones OBS o IOC.");
+    button.disabled = true;
+    button.textContent = "Enviando...";
+    chrome.runtime.sendMessage({ type: "SGO_DXN_OBS_CAPTURE_SEND", payload }, (response) => {
+      button.disabled = false;
+      button.textContent = "Enviar resumen a SGO";
+      if (chrome.runtime.lastError) return alert(`SGO: ${chrome.runtime.lastError.message}`);
+      if (!response?.ok) alert("SGO: no se pudo enviar la captura.");
+    });
+  });
+  document.documentElement.appendChild(button);
+}
+
 injectButton();
-new MutationObserver(injectButton).observe(document.documentElement, {
+injectObsSummaryButton();
+new MutationObserver(() => {
+  injectButton();
+  injectObsSummaryButton();
+}).observe(document.documentElement, {
   childList: true,
   subtree: true,
 });

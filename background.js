@@ -1,5 +1,6 @@
 const STORAGE_KEY = "sgoDxnCapture";
 const SGO_URL = "http://localhost:5173/sales/html_capture/new";
+const SGO_OBS_URL = "http://localhost:5173/sales/obs_capture";
 const SGO_MATCHES = [
   "http://localhost:5173/*",
   "http://localhost:5174/*",
@@ -15,7 +16,13 @@ async function injectCapture(tabId, payload) {
     args: [payload],
     func: (capturePayload) => {
       window.postMessage(
-        { type: "SGO_DXN_CAPTURE", payload: capturePayload },
+        {
+          type:
+            capturePayload?.kind === "obs_summary"
+              ? "SGO_DXN_OBS_CAPTURE"
+              : "SGO_DXN_CAPTURE",
+          payload: capturePayload,
+        },
         window.location.origin,
       );
     },
@@ -48,19 +55,25 @@ function injectWhenReady(tabId, payload) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== "SGO_DXN_CAPTURE_SEND") return false;
+  if (
+    message?.type !== "SGO_DXN_CAPTURE_SEND" &&
+    message?.type !== "SGO_DXN_OBS_CAPTURE_SEND"
+  ) return false;
+
+  const isObsCapture = message.type === "SGO_DXN_OBS_CAPTURE_SEND";
+  const targetUrl = isObsCapture ? SGO_OBS_URL : SGO_URL;
 
   chrome.storage.local.set(
     { [STORAGE_KEY]: { payload: message.payload, savedAt: Date.now() } },
     async () => {
     const tabs = await chrome.tabs.query({ url: SGO_MATCHES });
     const target =
-      tabs.find((tab) => tab.url?.includes("/sales/html_capture/new")) ??
-      tabs.find((tab) => tab.url?.includes("/sales/html_capture")) ??
+      tabs.find((tab) => tab.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new")) ??
+      tabs.find((tab) => tab.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture")) ??
       tabs[0];
 
     if (!target?.id) {
-      chrome.tabs.create({ url: SGO_URL });
+      chrome.tabs.create({ url: targetUrl });
       sendResponse({ ok: true, opened: true });
       return;
     }
@@ -70,9 +83,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     await chrome.tabs.update(
       target.id,
-      target.url?.includes("/sales/html_capture/new")
+      target.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new")
         ? { active: true }
-        : { active: true, url: SGO_URL },
+        : { active: true, url: targetUrl },
     );
     injectWhenReady(target.id, message.payload);
     sendResponse({ ok: true, reused: true });

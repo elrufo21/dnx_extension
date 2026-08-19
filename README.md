@@ -1,6 +1,6 @@
 # SGO DXN Capture
 
-Extension Chrome/Edge para enviar una venta visible en DXN OBS al formulario web de SGO.
+Extension Chrome/Edge para enviar ventas y resúmenes Cash Bill visibles en DXN OBS al SGO web.
 
 ## Instalar
 
@@ -16,4 +16,10 @@ Extension Chrome/Edge para enviar una venta visible en DXN OBS al formulario web
 3. La extension enfoca una pestaña SGO abierta y carga los productos.
 4. Si no hay una pestaña SGO abierta, abre `http://localhost:5173/sales/html_capture/new`.
 
-Si el front usa otro puerto, cambiar `SGO_URL` en `background.js`.
+## Resumen OBS e IOC por cajero
+
+1. En DXN abre el reporte **Centro de servicio - Resumen de Factura** con tipo **Resumen sin mantenimiento de Cash Bill**.
+2. Cuando se muestre la tabla, pulsa **Enviar resumen a SGO**.
+3. La extensión abre `http://localhost:5173/sales/obs_capture`, identifica si es OBS o IOC y guarda fecha, miembro, código, transacción e importe en su pestaña.
+
+Si el front usa otro puerto, cambiar `SGO_URL` y `SGO_OBS_URL` en `background.js`.
