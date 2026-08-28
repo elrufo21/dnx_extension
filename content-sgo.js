@@ -32,6 +32,13 @@ chrome.runtime.onMessage.addListener((message) => {
 
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;
+  if (event.data?.type === "SGO_DXN_CAPTURE_COMPLETED") {
+    chrome.storage.local.get(STORAGE_KEY, (result) => {
+      const payload = readStoredPayload(result?.[STORAGE_KEY]);
+      if (payload?.kind !== "obs_summary") chrome.storage.local.remove(STORAGE_KEY);
+    });
+    return;
+  }
   if (event.data?.type === "SGO_DXN_CAPTURE_READY") {
     deliverStored(undefined, "SGO_DXN_CAPTURE");
     return;

@@ -187,7 +187,7 @@ function findObsTable() {
 function parseObsSummary() {
   const table = findObsTable();
   const rows = table ? Array.from(table.querySelectorAll("tr")) : [];
-  const saleType = rows.some((row) => row.querySelectorAll(":scope > td").length > 10) ? "IOC" : "OBS";
+  const hasIocLayout = rows.some((row) => row.querySelectorAll(":scope > td").length > 10);
   const lines = table
     ? rows.map((row) => {
         const cells = Array.from(row.querySelectorAll(":scope > td"));
@@ -196,10 +196,11 @@ function parseObsSummary() {
           customerName: normalizeText(cells[1]?.textContent),
           memberCode: normalizeCode(cells[2]?.textContent),
           transactionNumber: normalizeText(cells[3]?.textContent),
-          amount: parseAmount(cells[saleType === "IOC" ? 10 : 8]?.textContent),
+          amount: parseAmount(cells[hasIocLayout ? 10 : 8]?.textContent),
         };
       }).filter((line) => line.date && line.transactionNumber && line.amount > 0)
     : [];
+  const saleType = lines.some((line) => line.transactionNumber.toUpperCase().includes("RS")) ? "IOC" : "OBS";
   return { kind: "obs_summary", saleType, lines };
 }
 function injectObsSummaryButton() {
