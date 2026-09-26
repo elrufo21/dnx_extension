@@ -1,13 +1,9 @@
 const STORAGE_KEY = "sgoDxnCapture";
-const SGO_URL = "http://localhost:5173/sales/html_capture/new";
-const SGO_OBS_URL = "http://localhost:5173/sales/obs_capture";
+const SGO_URL = "http://192.168.1.38:8080/sales/html_capture/new";
+const SGO_OBS_URL = "http://192.168.1.38:8080/sales/obs_capture";
 const SGO_MATCHES = [
+  "http://192.168.1.38:8080/*",
   "http://localhost:5173/*",
-  "http://localhost:5174/*",
-  "http://localhost:3000/*",
-  "http://127.0.0.1:5173/*",
-  "http://127.0.0.1:5174/*",
-  "http://127.0.0.1:3000/*",
 ];
 
 async function injectCapture(tabId, payload) {
@@ -63,34 +59,52 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const isObsCapture = message.type === "SGO_DXN_OBS_CAPTURE_SEND";
   const targetUrl = isObsCapture ? SGO_OBS_URL : SGO_URL;
 
-  chrome.storage.local.set(
-    { [STORAGE_KEY]: { payload: message.payload, savedAt: Date.now() } },
-    async () => {
-    const tabs = await chrome.tabs.query({ url: SGO_MATCHES });
-    const target =
-      tabs.find((tab) => tab.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new")) ??
-      tabs.find((tab) => tab.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture")) ??
-      tabs[0];
+  void (async () => {
+    try {
+      await chrome.storage.local.set({
+        [STORAGE_KEY]: { payload: message.payload, savedAt: Date.now() },
+      });
+      const tabs = await chrome.tabs.query({ url: SGO_MATCHES });
+      const target =
+        tabs.find((tab) =>
+          tab.url?.includes(
+            isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new",
+          ),
+        ) ??
+        tabs.find((tab) =>
+          tab.url?.includes(
+            isObsCapture ? "/sales/obs_capture" : "/sales/html_capture",
+          ),
+        ) ??
+        tabs[0];
 
-    if (!target?.id) {
-      chrome.tabs.create({ url: targetUrl });
-      sendResponse({ ok: true, opened: true });
-      return;
-    }
+      if (!target?.id) {
+        await chrome.tabs.create({ url: targetUrl });
+        sendResponse({ ok: true, opened: true });
+        return;
+      }
 
-    if (target.windowId) {
-      await chrome.windows.update(target.windowId, { focused: true });
+      if (target.windowId) {
+        await chrome.windows.update(target.windowId, { focused: true });
+      }
+      await chrome.tabs.update(
+        target.id,
+        target.url?.includes(
+          isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new",
+        )
+          ? { active: true }
+          : { active: true, url: targetUrl },
+      );
+      injectWhenReady(target.id, message.payload);
+      sendResponse({ ok: true, reused: true });
+    } catch (error) {
+      console.error("No se pudo enviar la captura a SGO.", error);
+      sendResponse({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
-    await chrome.tabs.update(
-      target.id,
-      target.url?.includes(isObsCapture ? "/sales/obs_capture" : "/sales/html_capture/new")
-        ? { active: true }
-        : { active: true, url: targetUrl },
-    );
-    injectWhenReady(target.id, message.payload);
-    sendResponse({ ok: true, reused: true });
-    },
-  );
+  })();
 
   return true;
 });

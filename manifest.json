@@ -6,12 +6,8 @@
   "permissions": ["storage", "tabs", "scripting"],
   "host_permissions": [
     "https://obs6.dxn2u.com/*",
-    "http://localhost:5173/*",
-    "http://localhost:5174/*",
-    "http://localhost:3000/*",
-    "http://127.0.0.1:5173/*",
-    "http://127.0.0.1:5174/*",
-    "http://127.0.0.1:3000/*"
+    "http://192.168.1.38:8080/*",
+    "http://localhost:5173/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -25,12 +21,8 @@
     },
     {
       "matches": [
-        "http://localhost:5173/*",
-        "http://localhost:5174/*",
-        "http://localhost:3000/*",
-        "http://127.0.0.1:5173/*",
-        "http://127.0.0.1:5174/*",
-        "http://127.0.0.1:3000/*"
+        "http://192.168.1.38:8080/*",
+        "http://localhost:5173/*"
       ],
       "js": ["content-sgo.js"],
       "run_at": "document_idle"
