@@ -3,7 +3,6 @@ const SGO_URL = "http://192.168.1.38:8080/sales/html_capture/new";
 const SGO_OBS_URL = "http://192.168.1.38:8080/sales/obs_capture";
 const SGO_MATCHES = [
   "http://192.168.1.38:8080/*",
-  "http://localhost:5173/*",
 ];
 
 async function injectCapture(tabId, payload) {

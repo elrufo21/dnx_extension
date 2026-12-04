@@ -18,6 +18,17 @@ const parseNumber = (value) => {
   }, 0);
 };
 const readText = (selector) => safeText(document.querySelector(selector));
+const parseObsMoney = (value) => {
+  const text = value.replace(/\s/g, "");
+  const match = text.match(/^(?:S\/)?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?$/i);
+  if (!match) return null;
+  const amount = Number(match[1].replace(/,/g, "") + "." + (match[2] || "00"));
+  return Number.isSafeInteger(Math.round(amount * 100)) && amount >= 0 ? amount : null;
+};
+const readObsTotal = () => {
+  const amount = parseObsMoney(readText("#section-9 span"));
+  return amount != null && amount > 0 ? amount : null;
+};
 const isCustomerLabel = (value) =>
   /^(senores|senor\(a\)|cliente)\s*:?/.test(normalizeLabel(value));
 const cleanCustomerName = (value) =>
@@ -77,7 +88,7 @@ function parseCapture() {
   const section = document.getElementById("section-6");
   const table = section?.querySelector("table") || document.querySelector("table");
   const ruc = `${readText("#section-1 .medium-font.center-align")} ${readText("#section-4")}`.trim();
-  const discountText = readText("#discount .sections.summary")
+  const discountText = readText("#discount span")
     .replace("DISCOUNT", "")
     .trim();
 
@@ -105,7 +116,8 @@ function parseCapture() {
         ? "#section-5 .fleft"
         : "#section-3 .fleft",
     ),
-    discount: parseNumber(discountText),
+    discount: parseObsMoney(discountText) ?? 0,
+    totalObs: readObsTotal(),
     lines,
   };
 }
